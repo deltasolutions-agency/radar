@@ -409,6 +409,10 @@ export const subscriptionCreateSchema = z.object({
   // Se true, dopo la creazione genera una richiesta di attivazione del rinnovo
   // automatico per tutti gli item e la integra nella mail di benvenuto (J.2/L.3).
   requestAutoCharge: z.boolean().optional(),
+  // "Invia subito l'email al cliente". false = nessuna email al cliente
+  // (benvenuto, link di pagamento, ricevuta): l'abbonamento resta "da
+  // notificare" e si comunica dalla scheda cliente → "Invia email".
+  notifyClient: z.boolean().default(true),
   // Scelta obbligatoria per i nuovi abbonamenti: "da pagare" (nasce in attesa
   // del primo pagamento) o "già pagato" (attivo subito, pagamento manuale).
   paymentMode: z.enum(["DA_PAGARE", "PAGATO"], {

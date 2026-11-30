@@ -366,6 +366,10 @@ model Subscription {
   // servizi" o reinvio): da qui partono i solleciti. null = nessun link valido.
   firstPaymentLinkSentAt DateTime?
 
+  // Creato senza email al cliente ("Invia subito l'email" non spuntata): resta
+  // true finché non viene incluso in una email dalla scheda cliente.
+  notifyPending Boolean @default(false)
+
   items           SubscriptionItem[]
   payments        Payment[]
   emailLogs       EmailLog[]
@@ -738,6 +742,7 @@ enum EmailLogType {
   WP_MONITOR_DIGEST // Vigilantes: riepilogo giornaliero siti WordPress (admin)
   WP_MONITOR_ALERT // Vigilantes: allarme immediato (sito giù, sicurezza) (admin)
   COST_RENEWAL_ALERT // Costi: rinnovi entro 7 giorni (admin)
+  CLIENT_MESSAGE // email composta dall'admin dalla scheda cliente
   OTHER
 }
 

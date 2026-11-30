@@ -17,6 +17,7 @@ import { sendWelcomeEmail, WELCOME_CLIENT_SELECT } from "@/lib/welcome-email";
 import {
   ActivationConflictError,
   manualPaymentNote,
+  prepareFirstPaymentLink,
   recordManualActivation,
   sendFirstPaymentLink,
 } from "@/lib/activation";
@@ -92,10 +93,14 @@ export function POST(req: NextRequest) {
     // pagato" lo attiva subito il pagamento manuale di attivazione qui sotto.
     // Bonifico/contanti: niente funzioni legate alla carta.
     const isCard = data.preferredPaymentMethod === "CARTA";
+    // "Invia subito l'email al cliente" non spuntata: nessuna email al cliente
+    // ora; l'abbonamento resta "da notificare" (scheda cliente → Invia email).
+    const notify = data.notifyClient !== false;
     const subscription = await prisma.subscription.create({
       data: {
         clientId: data.clientId,
         activationState: "PENDING_FIRST_PAYMENT",
+        notifyPending: !notify,
         notes: data.notes,
         preferredPaymentMethod: data.preferredPaymentMethod,
         serviceFeeEnabled: isCard ? (data.serviceFeeEnabled ?? false) : false,
@@ -169,6 +174,18 @@ export function POST(req: NextRequest) {
     if (data.paymentMode === "DA_PAGARE" && !isCard) {
       return json({ subscription, firstPayment: null, manualFirstPayment: true }, 201);
     }
+    if (data.paymentMode === "DA_PAGARE" && !notify) {
+      // Link pronto ma NON inviato: niente solleciti finché non parte la mail.
+      const prepared = await prepareFirstPaymentLink(subscription.id, "MANUAL");
+      return json(
+        {
+          subscription,
+          notified: false,
+          firstPayment: "error" in prepared ? { error: prepared.error } : { payUrl: prepared.payUrl, emailSent: false },
+        },
+        201,
+      );
+    }
     if (data.paymentMode === "DA_PAGARE") {
       const firstPayment = await sendFirstPaymentLink(subscription.id, { trigger: "MANUAL" });
       return json({ subscription, firstPayment }, 201);
@@ -180,7 +197,7 @@ export function POST(req: NextRequest) {
         paidAt: data.manualPayment?.paidAt,
         note: manualPaymentNote(data.manualPayment?.method, data.manualPayment?.note),
         recordedById: session.sub,
-      });
+      }, { skipClientEmail: !notify });
     } catch (e) {
       // L'abbonamento resta in attesa: l'admin può usare "Segna come pagato".
       console.error(`[subscriptions] attivazione manuale fallita (sub ${subscription.id}):`, e);
@@ -193,6 +210,10 @@ export function POST(req: NextRequest) {
         201,
       );
     }
+
+    // Nessuna email al cliente: niente benvenuto né richiesta di rinnovo
+    // automatico (che avrebbe solleciti automatici di un link mai inviato).
+    if (!notify) return json({ subscription, notified: false }, 201);
 
     // L.3 — Richiesta di attivazione rinnovo automatico (se richiesto in creazione):
     // crea una AutoChargeRequest per TUTTI gli item appena creati e prepara il link.

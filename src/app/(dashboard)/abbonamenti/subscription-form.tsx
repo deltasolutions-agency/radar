@@ -40,6 +40,8 @@ export function SubscriptionForm() {
   const [requestAutoCharge, setRequestAutoCharge] = useState(false);
   // Nuovo abbonamento: "da pagare" (default) o "già pagato" (pagamento manuale).
   const [paymentMode, setPaymentMode] = useState<"DA_PAGARE" | "PAGATO">("DA_PAGARE");
+  // "Invia subito l'email al cliente" (default sì).
+  const [notifyClient, setNotifyClient] = useState(true);
   const [manualMethod, setManualMethod] = useState<string>(MANUAL_PAYMENT_METHODS[0]);
   const [preferredMethod, setPreferredMethod] = useState<PreferredMethod>("CARTA");
   const isCard = preferredMethod === "CARTA";
@@ -151,7 +153,8 @@ export function SubscriptionForm() {
         : undefined,
       serviceFeeEnabled: isCard && serviceFeeEnabled,
       // "Da pagare": il rinnovo automatico si attiva dalla pagina di pagamento.
-      requestAutoCharge: isCard && paymentMode === "PAGATO" && requestAutoCharge,
+      requestAutoCharge: notifyClient && isCard && paymentMode === "PAGATO" && requestAutoCharge,
+      notifyClient,
       paymentMode,
       ...(paymentMode === "PAGATO"
         ? {
@@ -205,8 +208,9 @@ export function SubscriptionForm() {
 
       const id = body.subscription?.id;
       // Esito di link/attivazione mostrato nel dettaglio.
-      const notice =
-        paymentMode === "DA_PAGARE" && body.manualFirstPayment
+      const notice = !notifyClient
+        ? "?notifica=sospesa"
+        : paymentMode === "DA_PAGARE" && body.manualFirstPayment
           ? ""
           : paymentMode === "DA_PAGARE"
           ? body.firstPayment?.emailSent
@@ -372,7 +376,25 @@ export function SubscriptionForm() {
             </label>
           </div>
         ) : null}
-        {!isCard ? null : paymentMode === "PAGATO" ? (
+        <div className="rounded-lg border border-line-soft bg-canvas p-4">
+          <label className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={notifyClient}
+              onChange={(e) => setNotifyClient(e.target.checked)}
+            />
+            <span>
+              Invia subito l&apos;email al cliente
+              <span className="mt-0.5 block text-xs text-slate-500">
+                {notifyClient
+                  ? "Alla creazione il cliente riceve benvenuto o attivazione nuovi servizi, con il link \"Paga ora\" o la ricevuta."
+                  : "Nessuna email al cliente, nemmeno la ricevuta: l'abbonamento resta \"da notificare\". Lo comunichi quando vuoi dalla scheda cliente → Invia email, anche insieme ad altri abbonamenti."}
+              </span>
+            </span>
+          </label>
+        </div>
+        {!isCard || !notifyClient ? null : paymentMode === "PAGATO" ? (
         <div className="rounded-lg border border-line-soft bg-canvas p-4">
           <label className="flex items-start gap-2.5 text-sm">
             <input

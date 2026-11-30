@@ -197,10 +197,13 @@ export type FirstPaymentLinkResult = {
  * - a invio riuscito imposta firstPaymentLinkSentAt (base dei solleciti).
  * Mai bloccante per l'abbonamento: gli errori tornano in `error`.
  */
-export async function sendFirstPaymentLink(
-  subscriptionId: string,
-  opts: { trigger: EmailTrigger; autoChargeUrl?: string | null },
-): Promise<FirstPaymentLinkResult> {
+/**
+ * Prepara (senza inviarlo) il link del primo pagamento: riusa il pagamento di
+ * attivazione in attesa se ancora valido, altrimenti ne crea uno nuovo (Stripe
+ * Checkout, prezzi iniziali, periodo inizio → fine). Usata dall'invio
+ * automatico e dall'email composta dalla scheda cliente.
+ */
+export async function prepareFirstPaymentLink(subscriptionId: string, trigger: EmailTrigger) {
   const appUrl = process.env.APP_URL;
   const sub = await prisma.subscription.findUnique({
     where: { id: subscriptionId },
@@ -209,15 +212,13 @@ export async function sendFirstPaymentLink(
       items: { include: { service: true }, orderBy: { endDate: "asc" } },
     },
   });
-  if (!sub) return { paymentId: null, payUrl: null, emailSent: false, emailKind: null, error: "Abbonamento non trovato" };
+  if (!sub) return { error: "Abbonamento non trovato" } as const;
   if (sub.activationState !== "PENDING_FIRST_PAYMENT") {
-    return { paymentId: null, payUrl: null, emailSent: false, emailKind: null, error: "L'abbonamento non è in attesa del primo pagamento" };
+    return { error: "L'abbonamento non è in attesa del primo pagamento" } as const;
   }
-  if (!appUrl) return { paymentId: null, payUrl: null, emailSent: false, emailKind: null, error: "APP_URL non configurata" };
+  if (!appUrl) return { error: "APP_URL non configurata" } as const;
   const items = activationItems(sub.items);
-  if (items.length === 0) {
-    return { paymentId: null, payUrl: null, emailSent: false, emailKind: null, error: "Nessun servizio da attivare" };
-  }
+  if (items.length === 0) return { error: "Nessun servizio da attivare" } as const;
 
   // Pagamento: riuso se ancora pagabile (anche scaduto: /pay lo rigenera).
   let payment = await findPayableActivationPayment(sub.id);
@@ -232,7 +233,7 @@ export async function sendFirstPaymentLink(
           items: items.map(toActivationCheckoutItem),
         },
         appUrl,
-        { sendToClient: false, trigger: opts.trigger },
+        { sendToClient: false, trigger },
       );
       payment = await prisma.payment.findUniqueOrThrow({
         where: { id: created.payment.id },
@@ -240,13 +241,7 @@ export async function sendFirstPaymentLink(
       });
     } catch (e) {
       console.error(`[activation] creazione link primo pagamento fallita (sub ${sub.id}):`, e);
-      return {
-        paymentId: null,
-        payUrl: null,
-        emailSent: false,
-        emailKind: null,
-        error: `Link di pagamento non creato: ${e instanceof Error ? e.message : String(e)}`,
-      };
+      return { error: `Link di pagamento non creato: ${e instanceof Error ? e.message : String(e)}` } as const;
     }
   }
   const payUrl = `${appUrl}/pay/${payment.payToken}`;
@@ -255,6 +250,36 @@ export async function sendFirstPaymentLink(
     netCents: items.reduce((s, it) => s + activationNetCents(it), 0),
     currency: items[0].currency,
   };
+  return { sub, items, payment, payUrl, block } as const;
+}
+
+/** Segna il link del primo pagamento come inviato (base dei solleciti). */
+export async function markFirstPaymentLinkSent(subscriptionId: string, paymentId: string): Promise<void> {
+  await prisma.$transaction([
+    prisma.subscription.update({
+      where: { id: subscriptionId },
+      data: { firstPaymentLinkSentAt: new Date() },
+    }),
+    prisma.payment.update({ where: { id: paymentId }, data: { linkSentAt: new Date() } }),
+  ]);
+}
+
+/**
+ * Prepara il link del primo pagamento e lo invia al cliente:
+ * - primo abbonamento del cliente → benvenuto con PDF + blocco "Primo
+ *   pagamento"; cliente già servito → email "Attivazione nuovi servizi";
+ * - a invio riuscito imposta firstPaymentLinkSentAt (base dei solleciti).
+ * Mai bloccante per l'abbonamento: gli errori tornano in `error`.
+ */
+export async function sendFirstPaymentLink(
+  subscriptionId: string,
+  opts: { trigger: EmailTrigger; autoChargeUrl?: string | null },
+): Promise<FirstPaymentLinkResult> {
+  const prepared = await prepareFirstPaymentLink(subscriptionId, opts.trigger);
+  if ("error" in prepared) {
+    return { paymentId: null, payUrl: null, emailSent: false, emailKind: null, error: prepared.error };
+  }
+  const { sub, items, payment, payUrl, block } = prepared;
 
   if (!sub.client.email) {
     return { paymentId: payment.id, payUrl, emailSent: false, emailKind: null, error: "Cliente senza email: link creato ma non inviato" };
@@ -296,15 +321,7 @@ export async function sendFirstPaymentLink(
     emailSent = res.status === "INVIATA";
   }
 
-  if (emailSent) {
-    await prisma.$transaction([
-      prisma.subscription.update({
-        where: { id: sub.id },
-        data: { firstPaymentLinkSentAt: new Date() },
-      }),
-      prisma.payment.update({ where: { id: payment.id }, data: { linkSentAt: new Date() } }),
-    ]);
-  }
+  if (emailSent) await markFirstPaymentLinkSent(sub.id, payment.id);
   return {
     paymentId: payment.id,
     payUrl,
@@ -323,6 +340,8 @@ export async function sendFirstPaymentLink(
 export async function recordManualActivation(
   subscriptionId: string,
   data: { paidAt?: Date; note?: string; recordedById: string },
+  /** skipClientEmail: niente ricevuta al cliente (abbonamento "da notificare"). */
+  opts: { skipClientEmail?: boolean } = {},
 ): Promise<ConfirmPaymentResult> {
   const sub = await prisma.subscription.findUnique({
     where: { id: subscriptionId },
@@ -364,7 +383,7 @@ export async function recordManualActivation(
       },
     },
   });
-  return confirmPaymentAndRenew(created.id, "MANUAL");
+  return confirmPaymentAndRenew(created.id, "MANUAL", { skipClientEmail: opts.skipClientEmail });
 }
 
 /**
