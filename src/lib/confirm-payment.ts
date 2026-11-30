@@ -79,6 +79,11 @@ export async function confirmPaymentAndRenew(
   paymentId: string,
   /** Chi ha innescato la conferma (per EmailLog): WEBHOOK, MANUAL o CRON. */
   trigger: EmailTrigger,
+  /**
+   * skipClientEmail: la conferma va solo all'admin (abbonamento creato senza
+   * email al cliente: la ricevuta si manda poi dalla scheda cliente).
+   */
+  opts: { skipClientEmail?: boolean } = {},
 ): Promise<ConfirmPaymentResult> {
   const result = await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({
@@ -278,7 +283,9 @@ export async function confirmPaymentAndRenew(
       .catch(() => null);
     const toConsole = !!sub?.consoleManaged && consoleNotifyConfigured();
     const isActivation = result.payment.kind === "ACTIVATION";
-    await sendConfirmationEmail(paymentId, result, trigger, { skipClient: toConsole && isActivation });
+    await sendConfirmationEmail(paymentId, result, trigger, {
+      skipClient: (toConsole && isActivation) || !!opts.skipClientEmail,
+    });
     if (toConsole) {
       await notifyConsole({
         type: "payment.confirmed",

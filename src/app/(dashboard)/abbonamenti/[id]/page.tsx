@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NotifyPendingBanner } from "./notify-pending-banner";
 import {
   renewalChargePriceCents,
   renewalIncreaseLabel,
@@ -241,6 +242,7 @@ export default async function AbbonamentoDettaglioPage({
         </p>
       ) : null}
 
+      {sub.notifyPending ? <NotifyPendingBanner subscriptionId={sub.id} clientId={sub.clientId} /> : null}
       {searchParams.primoPagamento === "inviato" && isPending ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           Abbonamento creato in attesa del primo pagamento: link &quot;Paga

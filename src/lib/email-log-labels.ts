@@ -25,6 +25,7 @@ export const EMAIL_LOG_TYPE_LABELS: Record<EmailLogType, string> = {
   WP_MONITOR_DIGEST: "Vigilantes · riepilogo",
   WP_MONITOR_ALERT: "Vigilantes · allarme",
   COST_RENEWAL_ALERT: "Costi · rinnovi",
+  CLIENT_MESSAGE: "Email al cliente",
   OTHER: "Altro",
 };
 

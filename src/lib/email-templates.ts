@@ -2468,3 +2468,204 @@ export function buildFirstPaymentAdminAlertEmail(d: {
     </div>`;
   return { subject, text, html };
 }
+
+// ──────────────────────────────────────────────────────────────────────────
+// EMAIL COMPOSTA DALL'ADMIN (scheda cliente → "Invia email")
+// Oggetto e testo liberi + blocchi facoltativi: riepilogo servizi, link di
+// pagamento, ricevute, dati di fatturazione. Testo libero nella lingua scritta
+// dall'admin; titoli e blocchi nella lingua del cliente.
+// ──────────────────────────────────────────────────────────────────────────
+
+export type ClientMessagePayment = {
+  /** Servizi coperti dal link (es. "Hosting Base, Dominio .it"). */
+  label: string;
+  /** Primo pagamento (attivazione) o rinnovo. */
+  kind: "ACTIVATION" | "RENEWAL";
+  netCents: number;
+  currency: string;
+  payUrl: string;
+};
+
+export type ClientMessageReceipt = {
+  number: string;
+  label: string;
+  paidAt: Date;
+  totalCents: number;
+  currency: string;
+  url: string;
+};
+
+export type ClientMessageData = {
+  clientName: string;
+  subject: string;
+  /** Testo libero (a capo e righe vuote rispettati). */
+  message: string;
+  services?: WelcomeEmailItem[];
+  payments?: ClientMessagePayment[];
+  receipts?: ClientMessageReceipt[];
+  billing?: { data: BillingDatum[]; url: string } | null;
+  /** Nota sull'allegato PDF (lettera di benvenuto). */
+  letterAttached?: boolean;
+  lang?: Lang;
+};
+
+/** Testo libero → paragrafi HTML (riga vuota = nuovo paragrafo). */
+function freeTextHtml(text: string): string {
+  return text
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) => `<p style="font-size:14px;line-height:1.6;margin:0 0 12px">${multilineHtml(p.trim())}</p>`)
+    .join("");
+}
+
+export function buildClientMessageEmail(d: ClientMessageData): EmailContent {
+  const lang: Lang = d.lang ?? "it";
+  const services = d.services ?? [];
+  const payments = d.payments ?? [];
+  const receipts = d.receipts ?? [];
+
+  const svc = (it: WelcomeEmailItem) => ({
+    name: it.quantity > 1 ? `${it.serviceName} ×${it.quantity}` : it.serviceName,
+    period: formatBillingPeriod(it.billingPeriod, it.customPeriodDays, lang, it.autoRenew !== false),
+    expiry: it.autoRenew === false ? "—" : formatDate(it.endDate, lang),
+    price: formatEur(it.priceCents * it.quantity, it.currency ?? "eur", lang),
+  });
+  const payTitle = (p: ClientMessagePayment) =>
+    p.kind === "ACTIVATION"
+      ? tr(lang, { it: "Primo pagamento", en: "First payment" })
+      : tr(lang, { it: "Rinnovo", en: "Renewal" });
+  const servicesHeading = tr(lang, { it: "I tuoi servizi", en: "Your services" });
+  const paymentsHeading =
+    payments.length > 1
+      ? tr(lang, { it: "Pagamenti", en: "Payments" })
+      : tr(lang, { it: "Pagamento", en: "Payment" });
+  const receiptsHeading = tr(lang, { it: "Ricevute", en: "Receipts" });
+  const receiptCta = tr(lang, { it: "Visualizza ricevuta", en: "View receipt" });
+  const dataCta = tr(lang, { it: "Visualizza o correggi i tuoi dati", en: "View or correct your details" });
+  const letterNote = tr(lang, {
+    it: "In allegato trovi la nostra lettera di benvenuto.",
+    en: "Please find our welcome letter attached.",
+  });
+
+  // ── Testo ────────────────────────────────────────────────────────────────
+  const text = [
+    helloText(d.clientName, lang),
+    "",
+    ...(d.message.trim() ? [d.message.trim(), ""] : []),
+    ...(services.length
+      ? [
+          `${servicesHeading}:`,
+          ...services.map((it) => {
+            const s = svc(it);
+            return `- ${serviceLineText(s.name, it.endClientName, lang)} — ${s.period} — ${s.expiry} — ${s.price}*`;
+          }),
+          pricesExclVatNote(lang),
+          "",
+        ]
+      : []),
+    ...(payments.length
+      ? [
+          `${paymentsHeading}:`,
+          ...payments.flatMap((p) => [
+            `- ${payTitle(p)}: ${p.label}`,
+            `  ${NET_ONLY_LABEL[lang]}: ${formatEur(p.netCents, p.currency, lang)}`,
+            `  ${payNowLabel(lang)}: ${p.payUrl}`,
+          ]),
+          NET_ONLY_NOTE[lang],
+          PAYMENT_LINK_VALIDITY_NOTE[lang],
+          "",
+        ]
+      : []),
+    ...(receipts.length
+      ? [
+          `${receiptsHeading}:`,
+          ...receipts.map((r) => `- ${r.number} — ${formatDate(r.paidAt, lang)} — ${formatEur(r.totalCents, r.currency, lang)}: ${r.url}`),
+          "",
+        ]
+      : []),
+    // Il blocco inizia con una riga vuota: quella prima c'è già.
+    ...(d.billing ? [...billingDataSectionText(d.billing.data, d.billing.url, dataCta, lang).slice(1), ""] : []),
+    ...(d.letterAttached ? [letterNote, ""] : []),
+    contactLineText(lang),
+    "",
+    teamSignature(lang),
+  ].join("\n");
+
+  // ── HTML ─────────────────────────────────────────────────────────────────
+  const thStyle = "padding:0 12px 6px 0;font-weight:500";
+  const tdStyle = "padding:6px 12px 6px 0;border-bottom:1px solid #f1f5f9";
+  const servicesHtml = services.length
+    ? `<h3 style="font-size:15px;margin:20px 0 6px">${servicesHeading}</h3>
+      <table style="border-collapse:collapse;width:100%;font-family:sans-serif;font-size:14px;color:#1e293b;margin:0 0 4px">
+        <thead>
+          <tr style="text-align:left;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:0.04em">
+            <th style="${thStyle}">${tr(lang, { it: "Servizio", en: "Service" })}</th>
+            <th style="${thStyle}">${tr(lang, { it: "Periodicità", en: "Billing period" })}</th>
+            <th style="${thStyle}">${tr(lang, { it: "Scadenza", en: "Expiry date" })}</th>
+            <th style="padding:0 0 6px;font-weight:500;text-align:right">${tr(lang, { it: "Prezzo", en: "Price" })}</th>
+          </tr>
+        </thead>
+        <tbody>${services
+          .map((it) => {
+            const s = svc(it);
+            return `<tr>
+            <td style="${tdStyle}">${serviceCellHtml(s.name, it.endClientName, lang)}</td>
+            <td style="${tdStyle};color:#64748b">${h(s.period)}</td>
+            <td style="${tdStyle};color:#64748b;white-space:nowrap">${h(s.expiry)}</td>
+            <td style="padding:6px 0;border-bottom:1px solid #f1f5f9;text-align:right;white-space:nowrap">${s.price}*</td>
+          </tr>`;
+          })
+          .join("")}</tbody>
+      </table>
+      <p style="font-size:11px;color:#94a3b8;margin:0 0 12px">${pricesExclVatNote(lang)}</p>`
+    : "";
+
+  const paymentsHtml = payments.length
+    ? `<div style="margin:16px 0;border:1px solid #c7d2fe;border-radius:12px;padding:16px;background:#eef2ff">
+        <h3 style="font-size:15px;margin:0 0 10px">${paymentsHeading}</h3>
+        ${payments
+          .map(
+            (p, i) => `<div style="${i > 0 ? "border-top:1px solid #c7d2fe;padding-top:12px;" : ""}margin-bottom:12px">
+          <p style="font-size:14px;margin:0 0 2px"><strong>${payTitle(p)}</strong> — ${h(p.label)}</p>
+          <p style="font-size:14px;margin:0 0 10px"><span style="color:#64748b">${NET_ONLY_LABEL[lang]}:</span> <strong>${formatEur(p.netCents, p.currency, lang)}</strong></p>
+          <a href="${h(p.payUrl)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-family:sans-serif;font-size:14px;font-weight:600;padding:12px 20px;border-radius:8px">${payNowLabel(lang)} →</a>
+        </div>`,
+          )
+          .join("")}
+        <p style="font-size:12px;color:#64748b;margin:0">${NET_ONLY_NOTE[lang]} ${PAYMENT_LINK_VALIDITY_NOTE[lang]}</p>
+      </div>`
+    : "";
+
+  const receiptsHtml = receipts.length
+    ? `<h3 style="font-size:15px;margin:20px 0 6px">${receiptsHeading}</h3>
+      <table style="border-collapse:collapse;width:100%;font-family:sans-serif;font-size:14px;color:#1e293b;margin:0 0 12px">
+        <tbody>${receipts
+          .map(
+            (r) => `<tr>
+            <td style="${tdStyle}"><span style="font-family:'Space Mono','Courier New',monospace;font-size:12px">${h(r.number)}</span><br/><span style="color:#64748b">${h(r.label)} · ${formatDate(r.paidAt, lang)}</span></td>
+            <td style="${tdStyle};text-align:right;white-space:nowrap">${formatEur(r.totalCents, r.currency, lang)}</td>
+            <td style="padding:6px 0;border-bottom:1px solid #f1f5f9;text-align:right;white-space:nowrap"><a href="${h(r.url)}" style="color:#4f46e5">${receiptCta} →</a></td>
+          </tr>`,
+          )
+          .join("")}</tbody>
+      </table>`
+    : "";
+
+  const html = `
+    <div style="max-width:560px;margin:0 auto;font-family:sans-serif;color:#1e293b;background-color:#ffffff;padding:24px;border-radius:12px">
+      ${emailHeaderHtml()}
+      <p style="font-size:14px;line-height:1.6;margin:0 0 12px">${helloText(h(d.clientName), lang)}</p>
+      ${d.message.trim() ? freeTextHtml(d.message) : ""}
+      ${servicesHtml}
+      ${paymentsHtml}
+      ${receiptsHtml}
+      ${d.billing ? billingDataSectionHtml(d.billing.data, d.billing.url, dataCta, lang) : ""}
+      ${d.letterAttached ? `<p style="font-size:14px;line-height:1.5">${letterNote}</p>` : ""}
+      ${contactFooterHtml(lang)}
+      <p style="font-size:14px;margin:16px 0 0">${teamSignature(lang)}</p>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0" />
+      <p style="font-size:12px;color:#94a3b8">Radar — Delta Solutions Agency</p>
+    </div>`;
+
+  return { subject: d.subject.trim(), text, html };
+}
