@@ -27,6 +27,7 @@ export async function middleware(req: NextRequest) {
     "/impostazioni",
     "/log",
     "/vigilantes",
+    "/interrogazioni",
   ];
   const isProtected =
     pathname === "/" ||
