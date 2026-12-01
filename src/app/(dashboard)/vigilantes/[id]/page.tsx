@@ -399,6 +399,15 @@ export default async function VigilantesSitePage({
             clients={clients.map((c) => ({ id: c.id, label: clientDisplayName(c) }))}
             site={{ id: site.id, name: site.name, url: site.url, clientId: site.clientId, notes: site.notes }}
           />
+          {site.lastReportAt ? (
+            <a
+              href={`/api/vigilantes/sites/${site.id}/report`}
+              className="btn-ghost"
+              title="Report PDF su carta intestata con quanto rilevato dal monitoraggio"
+            >
+              Report PDF
+            </a>
+          ) : null}
           <SiteMenu siteId={site.id} enabled={site.enabled} label={site.name} />
           <CheckNowButton siteId={site.id} />
         </div>
