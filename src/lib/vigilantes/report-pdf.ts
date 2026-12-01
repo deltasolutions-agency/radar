@@ -91,7 +91,7 @@ const FOOTER_LINES = [
   "www.deltasolutions.agency | andrea@deltasolutions.agency",
 ];
 const DISCLAIMER =
-  "Il presente report riporta esclusivamente quanto rilevato in modo automatico dal servizio di monitoraggio Vigilantes alla data indicata. Le segnalazioni sui file sono il risultato di controlli automatici e confronti con le versioni originali: non costituiscono di per sé la prova di una compromissione né l'indicazione di interventi da eseguire.";
+  "Il presente report riporta esclusivamente quanto rilevato dall'ultimo scanning di monitoraggio alla data indicata. Le segnalazioni sui file sono il risultato di controlli e confronti con le versioni originali: non costituiscono di per sé la prova di una compromissione né l'indicazione di interventi da eseguire. Sarà quindi ora necessario lo studio approfondito dei singoli file citati nel presente report.";
 
 const LOGO_PATH = join(process.cwd(), "public", "logo-delta-solutions-print.png");
 
