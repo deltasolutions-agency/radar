@@ -46,8 +46,9 @@ export function PATCH(req: NextRequest, { params }: Params) {
     if (data.preferredPaymentMethod && data.preferredPaymentMethod !== "CARTA" && exists.serviceFeeEnabled) {
       data.serviceFeeEnabled = false;
     }
-    // Il costo di servizio cambia l'importo del primo pagamento in attesa.
-    if (data.serviceFeeEnabled !== undefined) {
+    // Il costo di servizio (accensione o percentuale) cambia l'importo del
+    // primo pagamento in attesa.
+    if (data.serviceFeeEnabled !== undefined || data.serviceFeeRateBps !== undefined) {
       const conflict = await invalidateBeforeChange(params.id, "costi di servizio modificati");
       if (conflict) return error(conflict, 409);
     }

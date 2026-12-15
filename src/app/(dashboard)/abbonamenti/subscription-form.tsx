@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { subscriptionCreateSchema, MANUAL_PAYMENT_METHODS } from "@/lib/validations";
 import { PREFERRED_METHODS, PREFERRED_METHOD_LABELS, manualMethodFor, type PreferredMethod } from "@/lib/preferred-payment";
+import { parseServiceFeePercent } from "@/lib/service-fee";
 import {
   ItemFields,
   EMPTY_ITEM,
@@ -37,6 +38,10 @@ export function SubscriptionForm() {
   const [clientId, setClientId] = useState("");
   const [notes, setNotes] = useState("");
   const [serviceFeeEnabled, setServiceFeeEnabled] = useState(false);
+  // Aliquota: standard 1,5% o personalizzata (sostituisce l'1,5%).
+  const [feeCustom, setFeeCustom] = useState(false);
+  const [feeInput, setFeeInput] = useState("");
+  const [feeError, setFeeError] = useState<string | null>(null);
   const [requestAutoCharge, setRequestAutoCharge] = useState(false);
   // Nuovo abbonamento: "da pagare" (default) o "già pagato" (pagamento manuale).
   const [paymentMode, setPaymentMode] = useState<"DA_PAGARE" | "PAGATO">("DA_PAGARE");
@@ -140,6 +145,14 @@ export function SubscriptionForm() {
     setClientError(null);
     setItemErrors({});
     setFormError(null);
+    setFeeError(null);
+
+    // Percentuale personalizzata: validata prima dell'invio.
+    const customFeeBps = feeCustom ? parseServiceFeePercent(feeInput) : null;
+    if (isCard && serviceFeeEnabled && feeCustom && customFeeBps == null) {
+      setFeeError("Percentuale non valida: da 0,01 a 20, massimo due decimali");
+      return;
+    }
 
     const payload = {
       clientId,
@@ -152,6 +165,7 @@ export function SubscriptionForm() {
           )
         : undefined,
       serviceFeeEnabled: isCard && serviceFeeEnabled,
+      serviceFeeRateBps: isCard && serviceFeeEnabled && feeCustom ? customFeeBps : null,
       // "Da pagare": il rinnovo automatico si attiva dalla pagina di pagamento.
       requestAutoCharge: notifyClient && isCard && paymentMode === "PAGATO" && requestAutoCharge,
       notifyClient,
@@ -367,13 +381,50 @@ export function SubscriptionForm() {
                 onChange={(e) => setServiceFeeEnabled(e.target.checked)}
               />
               <span>
-                Applica costi di servizio (1,5%)
+                Applica costi di servizio
                 <span className="mt-0.5 block text-xs text-slate-500">
-                  Se attivo, aggiunge un costo di servizio dell&apos;1,5% ai
-                  pagamenti con carta di questo abbonamento.
+                  Se attivo, aggiunge un costo di servizio ai pagamenti con carta
+                  di questo abbonamento: 1,5% standard oppure una percentuale
+                  personalizzata. Al cliente la voce compare senza percentuale.
                 </span>
               </span>
             </label>
+            {serviceFeeEnabled ? (
+              <div className="ml-6 mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <label className="inline-flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="fee-rate"
+                    checked={!feeCustom}
+                    onChange={() => (setFeeCustom(false), setFeeError(null))}
+                  />
+                  Standard 1,5%
+                </label>
+                <label className="inline-flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="fee-rate"
+                    checked={feeCustom}
+                    onChange={() => setFeeCustom(true)}
+                  />
+                  Personalizzata
+                </label>
+                {feeCustom ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="field w-20 py-1 text-right font-mono"
+                      placeholder="2,5"
+                      value={feeInput}
+                      onChange={(e) => (setFeeInput(e.target.value), setFeeError(null))}
+                    />
+                    <span className="text-slate-500">%</span>
+                  </span>
+                ) : null}
+                {feeError ? <p className="w-full text-xs font-medium text-red-600">{feeError}</p> : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div className="rounded-lg border border-line-soft bg-canvas p-4">

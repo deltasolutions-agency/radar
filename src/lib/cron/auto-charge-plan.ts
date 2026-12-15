@@ -214,12 +214,16 @@ export async function planAutoCharge(now: Date): Promise<AutoChargePlan> {
     // Il prezzo è NETTO: per ogni riga si addebita il LORDO (netto + 22%) del
     // prezzo del PROSSIMO rinnovo (renewalChargePriceCents: aumentato per
     // EVERY_RENEWAL e per ONCE non ancora applicato); costo di
-    // servizio 1,5% (solo Stripe) sul lordo dei servizi.
+    // servizio (1,5% o % personalizzata, solo Stripe) sul lordo dei servizi.
     const itemGrossCents = group.map(
       (it) => addVatToNet(renewalChargePriceCents(it) * it.quantity).grossCents,
     );
     const servicesCents = itemGrossCents.reduce((sum, c) => sum + c, 0);
-    const serviceFeeCents = computeServiceFeeCents(servicesCents, first.subscription.serviceFeeEnabled);
+    const serviceFeeCents = computeServiceFeeCents(
+      servicesCents,
+      first.subscription.serviceFeeEnabled,
+      first.subscription.serviceFeeRateBps,
+    );
     const attempt = Math.max(...group.map((it) => it.autoChargeFailCount));
     charges.push({
       subscriptionId: first.subscriptionId,

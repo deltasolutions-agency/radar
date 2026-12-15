@@ -234,8 +234,8 @@ export default async function RicevutaPubblicaPage({
                 <div className="rcpt-row">
                   <span>
                     {tr(lang, {
-                      it: "Commissione di servizio (1,5%)",
-                      en: "Payment handling fee (1.5%)",
+                      it: "Commissione di servizio",
+                      en: "Payment handling fee",
                     })}
                   </span>
                   <span>{formatEur(receipt.serviceFeeCents, cur, lang)}</span>

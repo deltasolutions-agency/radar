@@ -12,10 +12,12 @@ export function PaymentDialogButton({
   subscriptionId,
   items,
   serviceFeeEnabled,
+  serviceFeeRateBps,
 }: {
   subscriptionId: string;
   items: PayableItem[];
   serviceFeeEnabled: boolean;
+  serviceFeeRateBps: number | null;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -52,7 +54,12 @@ export function PaymentDialogButton({
                     </svg>
                   </button>
                 </div>
-                <PaymentActions subscriptionId={subscriptionId} items={items} serviceFeeEnabled={serviceFeeEnabled} />
+                <PaymentActions
+                  subscriptionId={subscriptionId}
+                  items={items}
+                  serviceFeeEnabled={serviceFeeEnabled}
+                  serviceFeeRateBps={serviceFeeRateBps}
+                />
               </div>
             </div>,
             document.body,

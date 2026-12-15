@@ -597,8 +597,10 @@ export type ClientRenewalInfo = {
    */
   itemNetCents: number[];
   currency: string;
-  /** Subscription.serviceFeeEnabled: commissione 1,5% sui pagamenti con carta. */
+  /** Subscription.serviceFeeEnabled: commissione sui pagamenti con carta. */
   serviceFeeEnabled: boolean;
+  /** Subscription.serviceFeeRateBps: null = 1,5% standard. */
+  serviceFeeRateBps?: number | null;
   /** Link di pagamento online (/pay/{payToken}). */
   payUrl: string | null;
   autoChargeUrl?: string | null;
@@ -626,9 +628,11 @@ function sumVatPerItem(itemNetCents: number[]): {
 }
 
 /** Riepilogo del pagamento con carta (stessi importi di /pay e del checkout). */
-export function cardPaymentSummary(info: Pick<ClientRenewalInfo, "itemNetCents" | "serviceFeeEnabled">) {
+export function cardPaymentSummary(
+  info: Pick<ClientRenewalInfo, "itemNetCents" | "serviceFeeEnabled" | "serviceFeeRateBps">,
+) {
   const { netCents, vatCents, grossCents } = sumVatPerItem(info.itemNetCents);
-  const serviceFeeCents = computeServiceFeeCents(grossCents, info.serviceFeeEnabled);
+  const serviceFeeCents = computeServiceFeeCents(grossCents, info.serviceFeeEnabled, info.serviceFeeRateBps);
   return { netCents, vatCents, grossCents, serviceFeeCents, totalCents: grossCents + serviceFeeCents };
 }
 
@@ -2136,7 +2140,7 @@ export function buildAutoChargeUpcomingEmail(d: {
   endDate: Date;
   netCents: number;
   vatCents: number;
-  /** Costo di servizio 1,5% (0 = riga omessa, ovvero serviceFeeEnabled false). */
+  /** Costo di servizio (0 = riga omessa, ovvero serviceFeeEnabled false). */
   serviceFeeCents: number;
   totalCents: number;
   currency?: string;
@@ -2179,7 +2183,7 @@ export function buildAutoChargeUpcomingEmail(d: {
   const L = {
     net: tr(lang, { it: "Imponibile", en: "Taxable amount" }),
     vat: tr(lang, { it: "IVA (22%)", en: "VAT (22%)" }),
-    fee: tr(lang, { it: "Costi di servizio (1,5%)", en: "Radar service costs (1.5%)" }),
+    fee: tr(lang, { it: "Costi di servizio", en: "Radar service costs" }),
     total: tr(lang, { it: "Totale addebitato", en: "Total charged" }),
   };
 

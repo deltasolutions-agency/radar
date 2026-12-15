@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { EndClientLabel } from "@/components/end-client-label";
 import { useRouter } from "next/navigation";
 import { formatEur, formatDate } from "@/lib/format";
-import { computeServiceFeeCents } from "@/lib/service-fee";
+import { computeServiceFeeCents, formatServiceFeeRate } from "@/lib/service-fee";
 import { addVatToNet } from "@/lib/vat";
 
 export type PayableItem = {
@@ -30,10 +30,12 @@ export function PaymentActions({
   subscriptionId,
   items,
   serviceFeeEnabled,
+  serviceFeeRateBps,
 }: {
   subscriptionId: string;
   items: PayableItem[];
   serviceFeeEnabled: boolean;
+  serviceFeeRateBps: number | null;
 }) {
   const router = useRouter();
 
@@ -70,10 +72,11 @@ export function PaymentActions({
   const grossServicesCents = netServicesCents + vatCents;
   const currency = selectedItems[0]?.currency ?? "eur";
 
-  // Costo di servizio 1,5% (solo Stripe) sul TOTALE LORDO dei servizi.
+  // Costo di servizio (1,5% o % personalizzata, solo Stripe) sul TOTALE LORDO dei servizi.
   const serviceFeeCents = computeServiceFeeCents(
     grossServicesCents,
     serviceFeeEnabled,
+    serviceFeeRateBps,
   );
   const stripeTotalCents = grossServicesCents + serviceFeeCents;
 
@@ -237,7 +240,7 @@ export function PaymentActions({
         {serviceFeeCents > 0 ? (
           <>
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>+ Costi di servizio (1,5%, solo carta)</span>
+              <span>+ Costi di servizio ({formatServiceFeeRate(serviceFeeRateBps)}, solo carta)</span>
               <span className="font-mono">
                 {formatEur(serviceFeeCents, currency)}
               </span>

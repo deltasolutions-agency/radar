@@ -212,6 +212,7 @@ export default async function AbbonamentoDettaglioPage({
                 subscriptionId={sub.id}
                 items={payableItems}
                 serviceFeeEnabled={sub.serviceFeeEnabled}
+                serviceFeeRateBps={sub.serviceFeeRateBps}
               />
             ) : null}
             <Link href={`/abbonamenti/${sub.id}/modifica`} className="btn-ghost">
@@ -551,12 +552,13 @@ export default async function AbbonamentoDettaglioPage({
           {isCard ? (
           <div className="flex flex-col gap-1 py-2 sm:flex-row sm:gap-4">
             <dt className="mono-label w-40 shrink-0 sm:pt-0.5">
-              Costi di servizio (1,5%)
+              Costi di servizio
             </dt>
             <dd className="text-sm text-ink">
               <ServiceFeeToggle
                 subscriptionId={sub.id}
                 initialEnabled={sub.serviceFeeEnabled}
+                initialRateBps={sub.serviceFeeRateBps}
               />
             </dd>
           </div>

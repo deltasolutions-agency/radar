@@ -192,6 +192,7 @@ async function buildGroupEmail(
       itemNetCents: g.items.map((it) => renewalChargePriceCents(it) * it.quantity),
       currency: g.currency,
       serviceFeeEnabled: g.serviceFeeEnabled,
+      serviceFeeRateBps: g.serviceFeeRateBps,
       terms: g.items.map((it) => ({
         serviceName: localizedServiceName(it.service, lang),
         billingPeriod: it.billingPeriod,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PREFERRED_METHODS } from "@/lib/preferred-payment";
+import { MAX_SERVICE_FEE_BPS, MIN_SERVICE_FEE_BPS } from "@/lib/service-fee";
 
 /**
  * Schemi di validazione condivisi tra API routes e form client.
@@ -394,6 +395,15 @@ export type SubscriptionItemUpdateInput = z.infer<
 // ──────────────────────────────────────────────────────────────────────────
 
 /** Creazione dell'abbonamento: contenitore cliente + almeno una riga servizio. */
+/** Commissione personalizzata in punti base (0,01% – 20%); null = 1,5% standard. */
+const serviceFeeRateBpsSchema = z
+  .number({ invalid_type_error: "Percentuale commissione non valida" })
+  .int("Percentuale commissione: massimo due decimali")
+  .min(MIN_SERVICE_FEE_BPS, "La percentuale minima è 0,01%")
+  .max(MAX_SERVICE_FEE_BPS, "La percentuale massima è 20%")
+  .nullable()
+  .optional();
+
 export const subscriptionCreateSchema = z.object({
   clientId: z.string().trim().min(1, "Seleziona un cliente"),
   // Metodo preferito dal cliente: solo CARTA abilita costi di servizio,
@@ -404,8 +414,10 @@ export const subscriptionCreateSchema = z.object({
   // Quantità per costo richiamato (es. 2 siti sullo stesso hosting); default 1.
   costQuantities: z.record(z.number().int().min(1).max(999)).optional(),
   notes: z.preprocess(emptyToUndef, z.string().trim().max(5000).optional()),
-  // Costo di servizio 1,5% sui pagamenti Stripe (spunta a livello contenitore).
+  // Costo di servizio sui pagamenti Stripe (spunta a livello contenitore).
   serviceFeeEnabled: z.boolean().optional(),
+  // Percentuale personalizzata in punti base (250 = 2,5%); null/assente = 1,5%.
+  serviceFeeRateBps: serviceFeeRateBpsSchema,
   // Se true, dopo la creazione genera una richiesta di attivazione del rinnovo
   // automatico per tutti gli item e la integra nella mail di benvenuto (J.2/L.3).
   requestAutoCharge: z.boolean().optional(),
@@ -437,8 +449,10 @@ export const subscriptionCreateSchema = z.object({
 export const subscriptionUpdateSchema = z.object({
   notes: z.preprocess(emptyToUndef, z.string().trim().max(5000).optional()),
   preferredPaymentMethod: z.enum(PREFERRED_METHODS).optional(),
-  // Costo di servizio 1,5% sui pagamenti Stripe (spunta a livello contenitore).
+  // Costo di servizio sui pagamenti Stripe (spunta a livello contenitore).
   serviceFeeEnabled: z.boolean().optional(),
+  // Percentuale personalizzata in punti base; null = torna all'1,5% standard.
+  serviceFeeRateBps: serviceFeeRateBpsSchema,
 });
 
 export type SubscriptionCreateInput = z.infer<typeof subscriptionCreateSchema>;
