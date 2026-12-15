@@ -86,8 +86,8 @@ function serviceFeeProductData(lang: Lang): { name: string; description: string 
   return {
     name: tr(lang, { it: "Costi di servizio Radar", en: "Radar service costs" }),
     description: tr(lang, {
-      it: "Commissione di gestione pagamento (1,5%)",
-      en: "Payment handling fee (1.5%)",
+      it: "Commissione di gestione pagamento",
+      en: "Payment handling fee",
     }),
   };
 }
@@ -119,7 +119,10 @@ export type CheckoutRequest = {
   subscriptionId: string;
   clientEmail: string | null;
   items: SubscriptionItemForCheckout[];
-  /** Se true, aggiunge il costo di servizio Radar (1,5%) — solo Stripe. */
+  /**
+   * Se true, aggiunge il costo di servizio Radar — solo Stripe. L'aliquota
+   * (1,5% o personalizzata) è letta dall'abbonamento qui dentro.
+   */
   serviceFeeEnabled: boolean;
   /** RENEWAL (default) o ACTIVATION (primo pagamento). */
   kind?: PaymentKind;
@@ -169,7 +172,7 @@ export async function createCheckoutPayment(
   // Lingua del cliente (Stripe Checkout, righe, URL di ritorno, email).
   const sub = await prisma.subscription.findUnique({
     where: { id: subscriptionId },
-    select: { clientId: true, client: { select: { locale: true } } },
+    select: { clientId: true, serviceFeeRateBps: true, client: { select: { locale: true } } },
   });
   const lang = langOf(sub?.client.locale);
   // I chiamanti possono non fornire nameEn/descriptionEn: per l'inglese si
@@ -190,8 +193,12 @@ export async function createCheckoutPayment(
     (it) => addVatToNet(it.priceCents * it.quantity).grossCents,
   );
   const servicesCents = itemGrossCents.reduce((sum, c) => sum + c, 0);
-  // Costo di servizio 1,5% (solo Stripe) sul LORDO dei servizi.
-  const serviceFeeCents = computeServiceFeeCents(servicesCents, serviceFeeEnabled);
+  // Costo di servizio (1,5% o % personalizzata, solo Stripe) sul LORDO dei servizi.
+  const serviceFeeCents = computeServiceFeeCents(
+    servicesCents,
+    serviceFeeEnabled,
+    sub?.serviceFeeRateBps,
+  );
   const amountCents = servicesCents + serviceFeeCents;
   const currency = items[0].currency;
 

@@ -104,6 +104,7 @@ export function POST(req: NextRequest) {
         notes: data.notes,
         preferredPaymentMethod: data.preferredPaymentMethod,
         serviceFeeEnabled: isCard ? (data.serviceFeeEnabled ?? false) : false,
+        serviceFeeRateBps: isCard && data.serviceFeeEnabled ? (data.serviceFeeRateBps ?? null) : null,
         items: {
           create: data.items.map((it) => {
             const customPeriodDays = it.customPeriodDays ?? null;

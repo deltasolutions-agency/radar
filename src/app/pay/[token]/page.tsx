@@ -219,8 +219,8 @@ export default async function PayPage({
           <div className="flex justify-between gap-4">
             <dt className="text-slate-500">
               {tr(lang, {
-                it: "Commissione di servizio (1,5%)",
-                en: "Payment handling fee (1.5%)",
+                it: "Commissione di servizio",
+                en: "Payment handling fee",
               })}
             </dt>
             <dd className="text-right font-mono text-xs text-ink">

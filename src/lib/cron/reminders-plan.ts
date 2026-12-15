@@ -198,6 +198,7 @@ export type GroupAmounts = {
 export function groupAmounts(
   items: (RenewalPricingItem & { quantity: number })[],
   serviceFeeEnabled: boolean,
+  serviceFeeRateBps?: number | null,
 ): GroupAmounts {
   let netCents = 0;
   let vatCents = 0;
@@ -209,7 +210,7 @@ export function groupAmounts(
     vatCents += r.vatCents;
     grossCents += r.grossCents;
   }
-  const serviceFeeCents = computeServiceFeeCents(grossCents, serviceFeeEnabled);
+  const serviceFeeCents = computeServiceFeeCents(grossCents, serviceFeeEnabled, serviceFeeRateBps);
   return { netCents, vatCents, grossCents, serviceFeeCents, totalCents: grossCents + serviceFeeCents };
 }
 
@@ -227,6 +228,8 @@ export type PlannedGroup = {
   daysLate: number;
   autoCharge: boolean;
   serviceFeeEnabled: boolean;
+  /** null = 1,5% standard. */
+  serviceFeeRateBps: number | null;
   currency: string;
   items: ReminderItem[];
   amounts: GroupAmounts;
@@ -431,9 +434,14 @@ export async function planReminders(
       daysLate: due.daysLate,
       autoCharge,
       serviceFeeEnabled: first.subscription.serviceFeeEnabled,
+      serviceFeeRateBps: first.subscription.serviceFeeRateBps,
       currency: first.currency,
       items: groupItems,
-      amounts: groupAmounts(groupItems, first.subscription.serviceFeeEnabled),
+      amounts: groupAmounts(
+        groupItems,
+        first.subscription.serviceFeeEnabled,
+        first.subscription.serviceFeeRateBps,
+      ),
       reusablePayToken: needsLinks ? await findReusablePayToken(ids, first.endDate) : null,
       reusableAutoChargeToken:
         needsLinks && !m.isCessation ? await findReusableAutoChargeToken(client.id, ids) : null,

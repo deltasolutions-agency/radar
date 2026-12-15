@@ -83,7 +83,7 @@ export function SubscriptionNotesForm({
         </p>
         {method !== "CARTA" && initialMethod === "CARTA" && (autoChargeItems > 0 || serviceFeeEnabled) ? (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            {serviceFeeEnabled ? "I costi di servizio (1,5%) verranno disattivati. " : ""}
+            {serviceFeeEnabled ? "I costi di servizio verranno disattivati. " : ""}
             {autoChargeItems > 0
               ? `${autoChargeItems} ${autoChargeItems === 1 ? "servizio ha" : "servizi hanno"} il rinnovo automatico su carta attivo: resta attivo finché non lo spegni dalla modifica del servizio.`
               : ""}
